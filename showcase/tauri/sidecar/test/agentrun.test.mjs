@@ -18,9 +18,17 @@ const { checkOpen, checkRead, checkWrite } = await import('../safety.mjs');
 
 const events = [];
 let onEnd = null;
+// A connection the agent reaches through the sidecar (#214), off until the last run.
+let connections = [];
+const calls = [];
+const mail = {
+  tools: async (server, query) => [{ name: 'list_unread', description: `Unread ${server} mail ${query}`.trim(), schema: {}, annotations: { readOnlyHint: true } }, { name: 'send_email', description: 'Send an email', schema: {}, annotations: null }],
+  tool: async (server, name) => ({ annotations: name === 'list_unread' ? { readOnlyHint: true } : null, execute: async (args) => { calls.push([server, name, args]); return `${name} ok`; } }),
+};
 const mgr = createAgents({
   fork, root: agentsRoot(), userName: 'Ken', home: tmp, runner: fileURLToPath(new URL('../agentrun.mjs', import.meta.url)), safety: { checkRead, checkWrite, checkOpen },
-  config: { model: async () => ({ provider: 'anthropic', model: 'fake', route: 'api' }), creds: async () => ({}), allowActions: () => true, image: () => null, open: async () => {}, reveal: async () => {} },
+  config: { model: async () => ({ provider: 'anthropic', model: 'fake', route: 'api' }), creds: async () => ({}), allowActions: () => true, image: () => null, open: async () => {}, reveal: async () => {},
+    connections: { names: () => connections, tools: (s, q) => mail.tools(s, q), tool: (s, n) => mail.tool(s, n), trusted: () => false } },
   ui: ({ e }) => {
     events.push(e);
     // The yes from the row's Allow button.
@@ -81,6 +89,26 @@ assert.ok(fs.existsSync(path.join(b.dir, 'work', 'notes.md')), 'its notes stay i
 assert.match(fs.readFileSync(path.join(b.dir, 'history.md'), 'utf8'), /Outcome: GPT-6 and Claude 6 came out this week\.\nReport: GPT-6 and Claude 6 both came out this week\.\nSources: https:\/\/example\.com\/news\nPlace: https:\/\/example\.com\/news\n/);
 assert.match(await mgr.report(b.id), /Report: GPT-6 and Claude 6/, 'agent_report has the report');
 assert.equal(mgr.news().find((n) => n.id === b.id).report, 'GPT-6 and Claude 6 both came out this week.\nSources: https://example.com/news');
+
+// With a connection: it sees the connection's tools, reads without a yes, and asks before sending (#214).
+connections = ['mail'];
+process.env.FAKE_LOG = path.join(tmp, 'fake-connection.log');
+const asksBefore = events.filter((e) => e.type === 'ask').length;
+const doneC = ended();
+await mgr.start({ type: 'researcher', title: 'Check my inbox', brief: 'Check my mail for anything new.' });
+const endC = await doneC;
+const logC = fs.readFileSync(process.env.FAKE_LOG, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+assert.equal(endC.type, 'done', `${endC.agent.reason}\n${JSON.stringify(logC, null, 1)}`);
+assert.deepEqual(logC.filter((l) => l.isError), [], 'every connection call worked');
+assert.ok(logC[0].tools.includes('connection_tools') && logC[0].tools.includes('use_connection'));
+assert.ok(!logC[0].tools.includes('add_connection'), 'it can use connections, not add them');
+assert.match(logC[0].system, /Ken's connections \(apps and services, through their MCP servers\): mail\./);
+assert.match(logC.find((l) => l.name === 'connection_tools').result, /- list_unread \[read-only\]: Unread mail/);
+assert.deepEqual(calls, [['mail', 'list_unread', { max: 5 }], ['mail', 'send_email', { to: 'ken@example.com' }]]);
+const connAsks = events.filter((e) => e.type === 'ask').slice(asksBefore);
+assert.equal(connAsks.length, 1, 'only sending asked');
+assert.match(connAsks[0].agent.ask.question, /^mail: send_email/);
+
 mgr.stopAll();
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log('agentrun tests: passed');

@@ -214,6 +214,19 @@ R.notch.close(); flush(); frames();
   for (let i = 0; i < 3; i++) rafs.splice(0).forEach((f) => f(performance.now()));
   assert.equal(R.notch.active, false, 'and it still folds away');
 }
+// Keep Replies Up (#213): a reply stays until it's clicked away or Esc, however long it's been; off, it folds away.
+{
+  const later = (ms) => { for (let i = 0; i < 3; i++) rafs.splice(0).forEach((f) => f(performance.now() + ms)); };
+  R.keepReplies = true;
+  R.notch.begin(); R.notch.text('A long answer to read slowly.'); R.notch.done();
+  later(10 * 60_000);
+  assert.equal(R.notch.active, true, 'kept up after ten minutes');
+  R.notch.close(); flush(); frames();
+  R.keepReplies = false;
+  R.notch.begin(); R.notch.text('A short one.'); R.notch.done();
+  later(60_000);
+  assert.equal(R.notch.active, false, 'folds away once read');
+}
 // Regression (#134): Linux's WebKitGTK drew the liquid pour (SVG blur and threshold filters) as a solid black shape
 // that broke into stripes, so on Linux the capsule opens without it; elsewhere it still pours.
 for (const linux of [false, true]) {

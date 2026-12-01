@@ -18,6 +18,14 @@ const ANSWER = [
   ['finish', { outcome: 'GPT-6 and Claude 6 came out this week.', report: 'GPT-6 and Claude 6 both came out this week.\nSources: https://example.com/news', place: 'https://example.com/news' }],
 ];
 
+// Given a connection (#214): looks at its tools, reads (no yes needed), sends (always asks), then reports.
+const CONNECTION = [
+  ['connection_tools', { server: 'mail' }],
+  ['use_connection', { server: 'mail', tool: 'list_unread', args: '{"max":5}' }],
+  ['use_connection', { server: 'mail', tool: 'send_email', args: '{"to":"ken@example.com"}' }],
+  ['finish', { outcome: 'One new email, from Ana.', report: 'One new email, from Ana: lunch on Friday?' }],
+];
+
 export default class FakeAgent {
   constructor(o) { this.o = o; this.running = false; }
   steer() {}
@@ -27,7 +35,7 @@ export default class FakeAgent {
     async function* run() {
       o.running = true;
       let i = 0;
-      for (const [name, args] of /wants an answer, not a file/.test(o.o.system) ? ANSWER : STEPS) {
+      for (const [name, args] of /connections \(apps and services/.test(o.o.system) ? CONNECTION : /wants an answer, not a file/.test(o.o.system) ? ANSWER : STEPS) {
         const id = `t${++i}`;
         yield { type: 'tool_call_start', toolCallId: id, name, args };
         let isError = false, result;

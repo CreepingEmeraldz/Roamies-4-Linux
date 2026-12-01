@@ -798,6 +798,31 @@ fn tray_image() -> tauri::image::Image<'static> {
 // Wide enough for the sidebar beside a page as roomy as the old one-column panel.
 const PANEL_W: f64 = 560.0;
 const PANEL_H: f64 = 560.0;
+// How much bigger the page draws than its screen's scale (Windows' text size or a zoom; #215), and the icon it
+// last opened from, so a new size is placed the same way.
+static PANEL_ZOOM: Mutex<f64> = Mutex::new(1.0);
+static PANEL_FROM: Mutex<Option<tauri::Rect>> = Mutex::new(None);
+
+/// The panel page's devicePixelRatio: sized from it, the window holds the 560 by 560 page however big it draws.
+#[tauri::command]
+fn panel_scale(app: AppHandle, dpr: f64) {
+    let Some(w) = app.get_webview_window(PANEL_LABEL) else { return };
+    let Ok(screen) = w.scale_factor() else { return };
+    let zoom = panel_zoom(dpr, screen);
+    let changed = (std::mem::replace(&mut *PANEL_ZOOM.lock().unwrap(), zoom) - zoom).abs() > 0.01;
+    if changed && w.is_visible().unwrap_or(false) {
+        let rect = *PANEL_FROM.lock().unwrap();
+        PANEL_FROM_BOTTOM.store(place_panel(&app, &w, rect), Ordering::SeqCst);
+    }
+}
+
+fn panel_zoom(dpr: f64, screen: f64) -> f64 {
+    if !dpr.is_finite() || !screen.is_finite() || dpr <= 0.0 || screen <= 0.0 {
+        return 1.0;
+    }
+    // Never smaller: where the page's ratio is rounded (WebKitGTK's whole numbers) the window keeps its size.
+    (dpr / screen).clamp(1.0, 3.0)
+}
 
 /// Plays the panel's close animation, then hides it (unless it was opened again meanwhile). why: what closed it,
 /// for the log (blur, icon, esc, panel).
@@ -889,6 +914,7 @@ fn show_panel(app: &AppHandle, rect: Option<tauri::Rect>, toggle: bool) {
         }
     };
     let rect = rect.or_else(|| app.tray_by_id("roamies").and_then(|t| t.rect().ok().flatten()));
+    *PANEL_FROM.lock().unwrap() = rect;
     PANEL_FROM_BOTTOM.store(place_panel(app, &w, rect), Ordering::SeqCst);
     PANEL_GEN.fetch_add(1, Ordering::SeqCst);
     PANEL_CLOSING.store(false, Ordering::SeqCst);
@@ -920,8 +946,9 @@ fn place_panel(app: &AppHandle, w: &WebviewWindow, rect: Option<tauri::Rect>) ->
     let (ax, ay, aw, ah) = (wa.position.x as f64, wa.position.y as f64, wa.size.width as f64, wa.size.height as f64);
     let gap = 6.0 * s;
     let margin = 8.0 * s;
-    let h = (PANEL_H * s).min(ah - 2.0 * margin);
-    let pw = PANEL_W * s;
+    let zoom = *PANEL_ZOOM.lock().unwrap();
+    let h = (PANEL_H * s * zoom).min(ah - 2.0 * margin);
+    let pw = (PANEL_W * s * zoom).min(aw - 2.0 * margin);
     set_panel_size(w, pw, h, s);
     let (cx, y, above) = match icon {
         Some((x, y, iw, ih)) if y + ih / 2.0 < ay + ah / 2.0 => (x + iw / 2.0, (y + ih).max(ay) + gap, false),
@@ -2232,7 +2259,7 @@ fn main() {
         .manage(TalkChord(Mutex::new(vec!["control".into(), "option".into()])))
         .manage(VoiceModel(Mutex::new(None)))
         .manage(PermGuide(Mutex::new(None)))
-        .invoke_handler(tauri::generate_handler![buddy, select_done, ink_wait, set_hot, set_hit_rects, sidecar_send, set_typing, perm_status, perm_request, perm_guide, screen_check, open_settings, onboarding_finish, guide_close, panel_hide, esc_watch, relaunch, focus_guide, guide_aside, drag_window])
+        .invoke_handler(tauri::generate_handler![buddy, select_done, ink_wait, set_hot, set_hit_rects, sidecar_send, set_typing, perm_status, perm_request, perm_guide, screen_check, open_settings, onboarding_finish, guide_close, panel_hide, panel_scale, esc_watch, relaunch, focus_guide, guide_aside, drag_window])
         .on_menu_event(|app, e| match e.id.as_ref() {
             "quit" => app.exit(0),
             "restart" => spawn_sidecar(app),
@@ -2305,6 +2332,19 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
+    use super::panel_zoom;
+
+    // #215: Windows' text size made the page draw about 1.4 times bigger than the window sized for its screen.
+    #[test]
+    fn panel_grows_with_the_page_scale() {
+        assert_eq!(panel_zoom(1.25, 1.25), 1.0);
+        assert!((panel_zoom(2.1, 1.5) - 1.4).abs() < 1e-9);
+        assert_eq!(panel_zoom(1.0, 1.25), 1.0, "never smaller than its screen's size");
+        assert_eq!(panel_zoom(9.0, 1.0), 3.0);
+        assert_eq!(panel_zoom(f64::NAN, 1.0), 1.0);
+        assert_eq!(panel_zoom(2.0, 0.0), 1.0);
+    }
+
     use super::*;
 
     #[test]

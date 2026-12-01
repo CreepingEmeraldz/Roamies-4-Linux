@@ -1,6 +1,15 @@
 {
   "updates": [
     {
+      "version": "0.1.54",
+      "date": "2026-12-01",
+      "items": [
+        { "kind": "new", "title": "Keep replies up", "text": "Switch it on under Speaking and my replies stay until you close them. Thanks franell0!" },
+        { "kind": "new", "title": "Jobs can use your apps", "text": "Scheduled jobs and agents can use your connections like Gmail. Thanks mislolaggaki-lgtm!" },
+        { "kind": "fixed", "title": "Panel fits on Windows", "text": "With bigger text on Windows, my panel no longer gets cut off. Thanks Trial1233-source!" }
+      ]
+    },
+    {
       "version": "0.1.53",
       "date": "2026-11-27",
       "items": [
