@@ -99,6 +99,25 @@ await assert.rejects(tool('open').execute({ target: 'NoSuchAppRoamiesTest' }, ct
   assert.deepEqual(params.parse({ target: 'X', steps: '[{"do":"key","key":"return"}]' }).steps, [{ do: 'key', key: 'return' }]);
   assert.deepEqual(params.parse({ target: 'X', steps: { do: 'click_text', text: 'New issue' } }).steps, [{ do: 'click_text', text: 'New issue' }]);
   assert.throws(() => params.parse({ target: 'X', steps: 'click New issue' }));
+  // #240: near-JSON as free models write it (Nemotron's Python-style list) is read too; plain words still aren't.
+  const want = [{ do: 'click_text', text: 'Graph of function and its inverse' }];
+  for (const sent of [
+    "[{'do': 'click_text', 'text': 'Graph of function and its inverse'}]",
+    '[{"do": "click_text", "text": "Graph of function and its inverse",}]',
+    '```json\n[{"do":"click_text","text":"Graph of function and its inverse"}]\n```',
+    JSON.stringify(JSON.stringify(want)),
+    "[{do: 'click_text', text: 'Graph of function and its inverse'}]",
+    "{'do': 'click_text', 'text': 'Graph of function and its inverse'}",
+  ]) assert.deepEqual(params.parse({ target: 'X', steps: sent }).steps, want, sent);
+  assert.deepEqual(params.parse({ target: 'X', steps: "[{'do': 'type', 'text': 'it\\'s \"x\"\\n'}, {'do': 'scroll', 'to_end': True}]" }).steps, [{ do: 'type', text: 'it\'s "x"\n' }, { do: 'scroll', to_end: true }]);
+  const { unjson } = await import('../draw.mjs');
+  assert.deepEqual(unjson("{'a': None, 'b': False}"), { a: null, b: false });
+  for (const text of ['[Home]', '{name}', "['unclosed", '"just words"', 'plain']) assert.equal(unjson(text), text, 'text that isn\'t a list stays text');
+  // Text that isn't a list fails as "expected array", not as text that is too long.
+  const why = params.safeParse({ target: 'X', steps: '[click the graph, then scroll down to see the whole thing please]' });
+  assert.equal(why.success, false);
+  assert.doesNotMatch(JSON.stringify(why.error.issues), /too_big|characters/);
+  assert.throws(() => params.parse({ target: 'X', steps: [] }), /too_small|>=1/);
   const gone = path.join(path.dirname(fileURLToPath(import.meta.url)), 'roamies-test-no-such-page.html'); // the run's HOME is a temp folder, which open refuses
   await assert.rejects(tool('open').execute({ target: gone }, ctx), /nothing at .*no such file/);
   await assert.rejects(tool('open').execute({ target: pathToFileURL(gone).href }, ctx), /nothing at .*no such file/);

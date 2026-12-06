@@ -37,6 +37,7 @@ async function* toolRun(ctx) {
   yield { type: 'system', subtype: 'init', session_id: SESSION };
   const listed = await ctx.rpc('tools/list', {});
   assert.deepEqual(listed.result.tools.map((t) => t.name), ['read_file'], 'our tools are listed over MCP');
+  assert.equal(listed.result.tools[0].annotations?.readOnlyHint, true, 'read-only tools are marked, so Claude Code runs them side by side');
   yield ev({ type: 'message_start', message: { id: MSG1, usage: { input_tokens: 10, cache_read_input_tokens: 4 } } });
   yield ev({ type: 'content_block_delta', delta: { type: 'text_delta', text: 'Checking. ' } });
   yield { type: 'assistant', parent_tool_use_id: null, message: { id: MSG1, model: 'claude-haiku-5-5', content: [{ type: 'text', text: 'Checking. ' }, { type: 'tool_use', id: TOOL_ID, name: 'mcp__gg__read_file', input: { path: '~/a.txt' } }] } };

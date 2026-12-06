@@ -32,7 +32,7 @@ import {
 } from './store.mjs';
 import { feedbackOf, foldInput, rateTarget, foldPrompt, lessonInput, lessonPrompt, memoryInput, memoryPrompt, oneShot, parseBrain, parseLesson, parseSkill, shouldLearn, skillInput, skillPrompt, soundsWrong, transcript } from './brain.mjs';
 import { briefNote } from './brief.mjs';
-import { CHECK_MS, DEFAULT_DISTRACTIONS, check as focusCheck, parseDistractions, startBlock } from './focus.mjs';
+import { CHECK_MS, DEFAULT_DISTRACTIONS, check as focusCheck, nudgeNow, parseDistractions, startBlock } from './focus.mjs';
 import { saveCardImage } from './cardimage.mjs';
 import { cleanWakeName, wakeName } from './wakename.mjs';
 import { KEY_NAME as SYNC_KEY, MIN_PASSPHRASE, checkFolder, folderReady, merge as syncMerge, newDevice, prepareFolder, readRemotes, suggestFolders, tooMuchGone, writeOwn } from './sync.mjs';
@@ -54,7 +54,8 @@ import { JOB_KINDS, findModelByName, findModelMention, hybridOn, isChitchat, job
 import { becauseOf, createLimits, firstFree, isQuota, limitFrom, rateWait, untilWords } from './limits.mjs';
 import { SLOTS, isSetting, resolveEffort } from './effort.mjs';
 import { pickNotch } from './notch.mjs';
-import { DEFAULT_VOICE, FISH_CHOICES, fishVoiceId } from './fish.mjs';
+import { menuItems } from './traymenu.mjs';
+import { DEFAULT_VOICE, FISH_CHOICES, FISH_LONG_AFTERS, fishVoiceId } from './fish.mjs';
 import { GEMINI_CHOICES, GEMINI_DEFAULT_VOICE, GEMINI_LOOK_VOICES, GEMINI_MODEL, GEMINI_VOICES } from './gemini.mjs';
 import { createSecrets, retryLoad, runInput } from './secrets.mjs';
 import { showTrayIcon } from './wintray.mjs';
@@ -147,6 +148,10 @@ const DEFAULTS = {
   studioSpeak: 'short', // how much VoiceStudio says out loud: 'short', 'medium' or 'full' (it renders slower than real time)
   studioVoices: {}, // look → its VoiceStudio voice (a saved profile id; none: the selected engine's default voice)
   fishModel: FISH_CHOICES[0].id, // Drama 3 (most expressive) or S2.1 Pro (natural pace, cheaper)
+  // Long replies (#222), off unless picked: past fishLongAfter characters (UTF-8 bytes, what Fish bills by), the rest of a
+  // reply goes on in fishLongModel (cheaper than fishModel); fishLongApp: replies the app starts itself (reminders, agent
+  // reports, focus nudges) are in it throughout.
+  fishLongModel: null, fishLongAfter: FISH_LONG_AFTERS[1], fishLongApp: false,
   fishVoices: {}, // look → a Fish Audio voice ID the user pasted in Settings (else the look's own, LOOKS)
   geminiVoices: {}, // look → the Gemini voice it speaks in, where picked in the setup guide or the panel (else GEMINI_LOOK_VOICES)
   geminiModel: GEMINI_MODEL, // Flash Lite (quick, cheaper) or Flash (studio quality)
@@ -282,13 +287,15 @@ async function syncGeminiVoiceKey() {
   if (tts().id === 'gemini') await useTts('gemini');
   else ttsKeys.gemini = (await voiceKey('gemini').catch(() => [null, false]))[1];
 }
+// Fish's long-reply setting for the speaker (#222): null while it's off.
+const fishLong = () => (config.fishLongModel ? { model: config.fishLongModel, after: config.fishLongAfter } : null);
 // Point the speaker at a service, with its voice and model. Its key is set after (a change of service clears it).
 function aimSpeaker(id) {
   speech.setProvider(id);
   speech.setStudioSpeak?.(config.studioSpeak); // how much VoiceStudio says out loud
   if (TTS[id]?.local) speech.setLocalVoice(studioVoice());
   else if (id === 'gemini') { speech.setVoice(geminiVoice()); speech.setModel(config.geminiModel); }
-  else { speech.setVoice(lookVoice()); speech.setModel(config.fishModel); }
+  else { speech.setVoice(lookVoice()); speech.setModel(config.fishModel); speech.setLong(fishLong()); }
 }
 // The same, with its key: the one given, else the saved one.
 async function useTts(id, key) {
@@ -1570,8 +1577,10 @@ async function prompt(text, image = null, note = '', byVoice = false, news = nul
   ui({ kind: 'agent', e: { type: 'start', ...(agentish ? { agentish: true } : {}) } });
   let hatching = agentish;
   const hatchOff = () => { if (hatching) { hatching = false; ui({ kind: 'agents', e: { type: 'hatch_off' } }); } };
-  // Voice: the socket opens now, while the model thinks; sentences are spoken as soon as each is ready.
-  const voice = VOICE_ON() ? speech.start() : (speech.stop(), null);
+  // Voice: the socket opens now, while the model thinks; sentences are spoken as soon as each is ready. A turn the app
+  // starts itself (a reminder, an agent's report, a focus nudge) is in Fish's long-reply model throughout if they chose so (#222).
+  const byApp = !intro && (!!news || String(text).startsWith('(System'));
+  const voice = VOICE_ON() ? speech.start({ long: byApp && !!config.fishLongApp }) : (speech.stop(), null);
   turnVoice = voice;
   if (voice && intro) guideVoices.add(voice.id);
   const spoken = voice && new SpeechText((t) => voice.say(t), speech.localOpts?.());
@@ -2240,7 +2249,7 @@ async function focusTick() {
     return;
   }
   // A nudge waits while a conversation is going on; the next look decides again.
-  if (r.nudge && !busy && !onboarding && !loggingIn) {
+  if (r.nudge && nudgeNow({ busy, queued, saidPending, voice: voiceBusy, onboarding, loggingIn })) {
     logLine('focus', { nudge: true });
     const left = Math.max(1, Math.round((b.until - Date.now()) / 60_000));
     enqueue(`(System, not ${userName}: they're in a focus block${b.task ? ` on ${b.task}` : ''} with ${left} min left, but have been on ${r.nudge} for a bit. Nudge them back playfully in one short sentence, in character: teasing, never scolding. Start with the [remind] tag.)`);
@@ -2400,23 +2409,12 @@ async function saveDiagnostics() {
 }
 
 // The right-click menu: the basics. Everything else (memory, model, settings, updates) is in the panel.
+// Grouped by what you'd open it for: asking first, then the panel and the update, then housekeeping at the bottom.
 function menu() {
-  const current = getModel(config.model);
-  const status = busy ? `${lookName()} is working…` : loggingIn ? `Signing in to ${PROVIDER_LABELS[loggingIn]}…` : current ? `${current.name} · ${PROVIDER_LABELS[config.provider] ?? config.provider}` : 'Not signed in';
-  const items = [
-    { id: 'status', label: status, enabled: false },
-    { sep: true },
-    { id: 'panel', label: 'Open Panel…' },
-    { id: 'show', label: `Show ${lookName()}`, ...(HOTKEYS_OK ? { accel: keys().summon } : {}) },
-    { id: 'ask', label: `Ask ${lookName()}…`, enabled: !busy },
-    ...(SNAP_OK ? [{ id: 'snap', label: 'Ask About an Area…', accel: keys().snap }] : []),
-    { id: 'stop', label: 'Stop', enabled: busy },
-    { id: 'diagnostics', label: 'Save Diagnostics…', enabled: !diagnosing },
-    ...(update.available ? [{ sep: true }, { id: 'install_update', label: update.page ? `Get Roamies ${update.available}…` : update.installing ? `Installing ${update.available}…` : `Install Update ${update.available} and Restart`, enabled: !update.installing }] : []),
-    { sep: true },
-    { id: 'quit', label: 'Quit Roamies' },
-  ];
-  send({ type: 'menu', items });
+  send({ type: 'menu', items: menuItems({
+    look: lookName(), busy, loggingIn: loggingIn ? PROVIDER_LABELS[loggingIn] : null, model: getModel(config.model)?.name ?? null,
+    snap: SNAP_OK, keys: HOTKEYS_OK ? keys() : null, update, diagnosing, mac: process.platform === 'darwin',
+  }) });
   panel();
 }
 
@@ -2427,11 +2425,11 @@ let panelOpen = false, panelQueued = false, panelAt = 0;
 function panel() {
   if (!panelOpen || panelQueued) return;
   panelQueued = true;
-  setImmediate(() => { panelQueued = false; if (panelOpen) { send({ type: 'panel', msg: { kind: 'state', state: { ...panelState(), tab: panelTab } } }); panelTab = null; } });
+  setImmediate(() => { panelQueued = false; if (panelOpen) { send({ type: 'panel', msg: { kind: 'state', state: { ...panelState(), tab: panelTab, mtab: panelMtab } } }); panelTab = null; panelMtab = null; } });
 }
-// Opens the panel on a page (the one-time tab rides on its next state).
-let panelTab = null;
-function openPanel(tab) { panelTab = tab; send({ type: 'panel_show' }); if (panelOpen) panel(); }
+// Opens the panel on a page, and on the Memory page one of its tabs (the one-time tab rides on its next state).
+let panelTab = null, panelMtab = null;
+function openPanel(tab, mtab = null) { panelTab = tab; panelMtab = mtab; send({ type: 'panel_show' }); if (panelOpen) panel(); }
 // The Commands page: when commands ask, which kinds are blocked, and the commands saved to run by name.
 const commandPolicy = () => normalizeCommands(config.commands);
 const panelNote = (text, bad = false, p = null) => panelOpen && send({ type: 'panel', msg: { kind: 'note', text, bad, ...(p ? linked(p) : {}) } });
@@ -2501,7 +2499,7 @@ function panelState() {
     look: config.look ?? 'classic', looks: LOOKS.map(([id, label]) => [id, label]), name: lookName(),
     size: sizeNow(), sizes: SIZES,
     replies: VOICE_ON() ? 'voice' : 'text', keepReplies: !!config.keepReplies, tts: tts().id, fishKey: hasVoiceKey('fish'), geminiKey: hasVoiceKey('gemini'),
-    fishModel: config.fishModel, fishModels: FISH_CHOICES, fishVoice: config.fishVoices?.[config.look] ?? null, fishFree: tts().id === 'fish' && speech.on && speech.model.endsWith('-free'),
+    fishModel: config.fishModel, fishModels: FISH_CHOICES, fishLongModel: config.fishLongModel, fishLongAfter: config.fishLongAfter, fishLongAfters: FISH_LONG_AFTERS, fishLongApp: !!config.fishLongApp, fishVoice: config.fishVoices?.[config.look] ?? null, fishFree: tts().id === 'fish' && speech.on && speech.model.endsWith('-free'),
     geminiVoice: geminiVoice(), geminiVoices: GEMINI_VOICES, geminiShared: ttsKeys.gemini === 'shared',
     geminiModel: config.geminiModel, geminiModels: GEMINI_CHOICES,
     studio: tts().local ? studioState() : null,
@@ -2762,6 +2760,14 @@ async function onMenu(id, via) {
   else if (id.startsWith('fishmodel:') && FISH_CHOICES.some((c) => c.id === id.slice(10))) {
     config.fishModel = id.slice(10); saveConfig(); speech.setModel(config.fishModel); menu();
   }
+  // Long replies (#222): the model for the rest of a long reply (or off), the length, and the app's own replies.
+  else if (id.startsWith('fishlong:')) {
+    config.fishLongModel = FISH_CHOICES.some((c) => c.id === id.slice(9)) ? id.slice(9) : null; saveConfig(); if (tts().id === 'fish') speech.setLong(fishLong()); menu();
+  }
+  else if (id.startsWith('fishlongafter:') && FISH_LONG_AFTERS.includes(Number(id.slice(14)))) {
+    config.fishLongAfter = Number(id.slice(14)); saveConfig(); if (tts().id === 'fish') speech.setLong(fishLong()); menu();
+  }
+  else if (id === 'fishlongapp') { config.fishLongApp = !config.fishLongApp; saveConfig(); menu(); }
   else if (id === 'fishkey') voiceKeyLogin({ provider: 'fish' });
   else if (id === 'fishkey_remove') removeVoiceKey('fish');
   else if (id === 'geminikey') voiceKeyLogin({ provider: 'gemini' });
@@ -3202,6 +3208,7 @@ createInterface({ input: process.stdin }).on('line', (line) => {
   else if (m.type === 'open_link') openLink(String(m.url ?? '')).catch((e) => console.error('open_link', e));
   else if (m.type === 'list_toggle') toggleItem(String(m.id)).catch((e) => console.error('list', e));
   else if (m.type === 'show_list') showList({ seconds: 20, toggle: true });
+  else if (m.type === 'list_all') openPanel('memory', 'commits'); // the reminders card's "+N more"
   // The overlay's drawing: a segment started, a wait for a click or hover ended, a card was closed, a button clicked.
   else if (m.type === 'draw_started') { ink.started(String(m.id), m.seg | 0); if (String(m.id) === showcase?.id) ob({ kind: 'showcase', phase: 'beat', beat: m.seg | 0 }); }
   else if (m.type === 'draw_done') { if (String(m.id) === showcase?.id) showcaseDrawn(); }

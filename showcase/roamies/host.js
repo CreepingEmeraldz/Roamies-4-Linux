@@ -504,18 +504,24 @@
         nextMood = MOODS[e.action] ?? null;
         if (!capR()) a.act(e.action);
         break;
-      case 'done':
+      case 'done': {
         responding = false;
         a.working?.(false);
+        // The answer went to the research card, not the bubble: nothing in the bubble to rate.
+        const inBubble = !research;
         if (agentish) { agentish = false; Roamie.agentHome?.hatchOff(); }
         if (research) panel()?.end(fromWeb ? 'From the web' : 'Answer');
         research = waveTurn = false;
         endTalk();
-        // A request that did something can be rated: Good or Wrong under the reply (the sidecar learns from it).
-        if (notchOn()) N().done({ speech: e.speech, ...(e.rate ? { rate: (good) => send({ type: 'feedback', good }) } : {}) });
+        // A request that did something can be rated: Was this right? Yes / No under the reply (the sidecar learns from
+        // it), in the capsule or, beside the cursor, in the bubble.
+        const onRate = e.rate ? (good) => send({ type: 'feedback', good }) : null;
+        if (notchOn()) N().done({ speech: e.speech, ...(onRate ? { rate: onRate } : {}) });
+        else if (onRate && inBubble) a.rate?.(onRate);
         if (e.listen) waitThenListen(e.listen);
         reportSaid(e.speech);
         break;
+      }
       case 'error':
         dropAutoListen();
         responding = false;
@@ -528,7 +534,7 @@
         for (const j of [current, ...jobs]) if (j && j.result === undefined) settle(j.id, true);
         if (capR()) N().fail(e.message);
         else if (notchOn()) N().close();
-        else a.say(e.message, { mood: 'concerned' });
+        else a.say(e.message, { mood: 'concerned', tone: 'error' });
         break;
     }
   }

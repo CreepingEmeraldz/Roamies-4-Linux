@@ -21,6 +21,8 @@ import { addJob, getJob, jobsText, removeJob, updateJob } from './jobs.mjs';
 import { deleteSkill, fetchSkills, installSkill, listSkills, readSkill, readSkillFile, saveSkill, screenSkill, skillFiles } from './skills.mjs';
 
 const HOME = os.homedir();
+// Zod runs a list's length checks on text too ("expected string to have <=40 characters"): only on lists.
+const ARRAYS_ONLY = { when: (p) => Array.isArray(p.value) };
 export const expand = (p) => path.resolve(String(p).replace(/^~(?=$|\/|\\)/, HOME));
 const clip = (s, n) => (s.length > n ? s.slice(0, n) + `\n…(${s.length - n} more characters)` : s);
 // windowsHide: no console window flashing up for each command or screenshot on Windows.
@@ -290,6 +292,40 @@ export function sideSearchFor(route) {
   if (route?.apiKey) return (req) => runSideWebSearch(req, { apiKey: route.apiKey, ...(route.baseUrl ? { baseUrl: route.baseUrl } : {}) });
   return null;
 }
+// web_search, fastest first: the keyless engines answer in under a second, the side search in 10–15 s (a whole Haiku
+// turn, on Claude Code its own process). The side search starts only when the engines come back empty, or as a backup
+// once they've taken hedgeMs; the first answer with results wins and the other is stopped.
+export const SEARCH_HEDGE_MS = 2500;
+const searchHits = (r) => /^\d+\. \[/m.test(typeof r === 'string' ? r : String(r?.content ?? ''));
+export function fastWebSearch(engines, side, hedgeMs = SEARCH_HEDGE_MS) {
+  return {
+    ...engines,
+    async execute(args, context = {}) {
+      const own = new AbortController(), stop = () => own.abort();
+      context.signal?.addEventListener('abort', stop, { once: true });
+      const ctx = { ...context, signal: own.signal };
+      const good = (p) => p.then((r) => (searchHits(r) ? r : Promise.reject(r)));
+      try {
+        const fromEngines = engines.execute(args, ctx);
+        let timer;
+        const early = await Promise.race([fromEngines.catch(() => null), new Promise((r) => { timer = setTimeout(r, hedgeMs); })]);
+        clearTimeout(timer);
+        if (searchHits(early)) return early;
+        const fromSide = side.execute(args, ctx);
+        fromSide.catch(() => {});
+        try { return await Promise.any([good(fromEngines), good(fromSide)]); } catch {}
+        context.signal?.throwIfAborted();
+        // Nothing found either way: the engines' own words for it ("No search results found for …").
+        return await fromEngines;
+      } finally {
+        context.signal?.removeEventListener('abort', stop);
+        own.abort();
+      }
+    },
+  };
+}
+// The side search alone: every engine host is refused, so with no side route it answers "no results" at once.
+const NO_ENGINES = () => ({ mode: 'allowlist', allow: [] });
 // Every request and redirect hop of web_fetch goes through safety.mjs, by name and by the addresses it resolves to.
 export const guardFetch = async (url) => { const v = await checkFetch(url); return v.level === BLOCK ? `Blocked for safety: ${v.reason}` : null; };
 
@@ -1007,7 +1043,8 @@ export function createTools({ allowActions, ui, ask, openUrl, onCommitments, foc
         description: !HANDS ? LINUX_ACT : "Do things in another app: click, fill forms, pick from dropdowns and date pickers, scroll, press keys. Steps run in order: put a whole task in one call. {do:'click_text', text}: a link, button or tab by its visible words (no read_window needed). {do:'fill', field, text}: one text field by its label, placeholder or id; replaces its text and checks it took (never click a label and type). {do:'choose', field, option}: an option in a dropdown, menu, type-to-search box or picker, however long the list (never scroll a list yourself). {do:'hover', text, near} (or id, or x, y): rests the pointer to show hidden controls (a ⋯ menu), then click_text what appears, in the same call. {do:'scroll', direction, amount, text or id}: only for content that loads as you scroll; to_end: true keeps going until a feed stops loading (things already on the page need no scrolling: click_text, fill and draw find them). {do:'click', id}; {do:'key', key} ('return', 'tab', 'escape'); {do:'type', text} only with the cursor already in a field; {do:'click_at', x, y} screenshot pixels, last resort; {do:'wait', seconds}. near: words from one item (its author, a post's first words) when many controls look alike (a Reply under every post). Dates: fill them as the page writes them (10/30/2026); if a calendar opens, choose the month and year, then click_text the day. Web addresses: use open, not the address bar; to search a site, open its search URL (youtube.com/results?search_query=…) unless asked to use its box (then fill it and press return). The result shows the window after the steps, with fresh ids and values: check it there, not with read_window. Every item on a long page: to_end if it loads more, one read_window, then one call doing every item with near; never survey a page by scrolling and screenshots. Never pay, send or delete unless asked for exactly that; pointing at a button isn't a request to click it. Delete, pay, send and sign-out clicks ask the user themselves, so when asked to click one, call this straight away instead of asking.",
         parameters: z.object({
           target: z.string().optional(),
-          // Steps sent as JSON text, or one step on its own, as some free models do (#159), are read as the list they mean.
+          // Steps sent as JSON text (or near-JSON, #240), or one step on its own, as some free models do (#159), are read
+          // as the list they mean. The length checks skip text, so a model isn't told its text is too long instead of not a list.
           steps: z.preprocess((v) => { const x = unjson(v); return x && typeof x === 'object' && !Array.isArray(x) ? [x] : x; }, z.array(z.object({
             // read_window and take_screenshot aren't steps (the result already shows the window), but models put them
             // in anyway; they're dropped instead of failing the whole call.
@@ -1016,7 +1053,7 @@ export function createTools({ allowActions, ui, ask, openUrl, onCommitments, foc
             key: z.string().optional(), direction: z.enum(['down', 'up', 'left', 'right']).optional(), amount: z.number().int().optional(), to_end: z.boolean().optional(),
             x: z.number().optional(), y: z.number().optional(), seconds: z.number().optional(),
             workspace: z.string().optional(), index: z.number().int().optional(), url: z.string().optional(), to: z.string().optional(), name: z.string().optional(), current: z.string().optional(),
-          })).min(1).max(40)),
+          })).min(1, ARRAYS_ONLY).max(40, ARRAYS_ONLY)),
         }),
         executionMode: 'sequential',
         execute: async ({ target = 'front', steps: given }, ctx) => {
@@ -1202,10 +1239,10 @@ A drawing stays until it's cleared, the window changes or the next one replaces 
       },
     },
     // GG Coder's own web tools: search with a side search or keyless engines, pages as Markdown with offset to read on.
-    createWebSearchTool(undefined, async (req) => {
+    fastWebSearch(createWebSearchTool(), createWebSearchTool(NO_ENGINES, async (req) => {
       const side = sideSearchFor(await Promise.resolve().then(sideSearch).catch(() => null));
       return side ? side(req) : null;
-    }),
+    })),
     createWebFetchTool(undefined, { guardUrl: guardFetch }),
     {
       name: 'open', description: 'Open a website, a file or folder, or an app by name (e.g. "Safari", "https://skool.com", "~/Documents"). Links open in the default browser; set app to open one in a particular browser or app (e.g. app "Safari" when the user says "in Safari").',

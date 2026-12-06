@@ -96,7 +96,43 @@ const vecs = (o, keys) => Object.fromEntries(Object.entries(o).map(([k, v]) => [
 // Lists and places sent as JSON text ("[{…}]"), as DeepSeek does, are read as what they say.
 const SHAPED = new Set(['at', 'to', 'tie', 'points', 'items', 'branches', 'sources', 'x_range', 'y_range', 'plots', 'dots', 'keys', 'events', 'parts',
   'nodes', 'links', 'columns', 'rows', 'bars', 'labels', 'shade', 'pins', 'routes', 'steps', 'vertices', 'lines', 'angles', 'circles', 'questions', 'action', 'marks', 'beats', 'edit']);
-export const unjson = (v) => { if (typeof v !== 'string' || !/^\s*[[{]/.test(v)) return v; try { return JSON.parse(v); } catch { return v; } };
+// Near-JSON as free models write it (#240: Nemotron's Python-style steps), turned into JSON, as jsonrepair and vLLM's
+// pythonic parser do: 'single quotes', True/False/None, unquoted keys, trailing commas. null when it isn't that.
+function loosen(s) {
+  let out = '';
+  for (let i = 0; i < s.length;) {
+    const c = s[i];
+    if (c === '"' || c === "'") {
+      let j = i + 1, str = '';
+      for (; j < s.length && s[j] !== c; j++) {
+        if (s[j] === '\\' && j + 1 < s.length) { j++; str += s[j] === "'" ? "'" : `\\${s[j]}`; }
+        else str += s[j] === '"' ? '\\"' : s[j] < ' ' ? JSON.stringify(s[j]).slice(1, -1) : s[j];
+      }
+      if (j >= s.length) return null;
+      out += `"${str}"`; i = j + 1;
+    } else if (/[A-Za-z_$]/.test(c)) {
+      const word = /^[\w$]+/.exec(s.slice(i))[0], after = s.slice(i + word.length).trimStart()[0];
+      const lit = { True: 'true', False: 'false', None: 'null', true: 'true', false: 'false', null: 'null' }[word];
+      if (after === ':') out += JSON.stringify(word);
+      else if (lit) out += lit;
+      else return null;
+      i += word.length;
+    } else if (c === ',' && /^\s*[\]}]/.test(s.slice(i + 1))) i++;
+    else { out += c; i++; }
+  }
+  return out;
+}
+// A list or object sent as text: strict JSON, near-JSON (above), in a ```code fence```, or JSON inside a JSON string.
+// Anything else stays the text it was.
+export const unjson = (v, depth = 0) => {
+  if (typeof v !== 'string') return v;
+  const s = v.trim().replace(/^```[\w-]*\s*([^]*?)\s*```$/, '$1');
+  if (depth < 2 && /^"[^]*"$/.test(s)) { try { const x = unjson(JSON.parse(s), depth + 1); return typeof x === 'string' ? v : x; } catch { return v; } }
+  if (!/^[[{]/.test(s)) return v;
+  try { return JSON.parse(s); } catch { /* not strict JSON: try near-JSON */ }
+  const fixed = loosen(s);
+  try { const x = fixed == null ? null : JSON.parse(fixed); return x && typeof x === 'object' ? x : v; } catch { return v; }
+};
 const parsed = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, SHAPED.has(k) ? unjson(v) : v]));
 function fixShapes(m) {
   const out = parsed(m);

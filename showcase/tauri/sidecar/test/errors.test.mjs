@@ -23,7 +23,7 @@ assert.deepEqual([MAX_LINE, GUIDE_LINE, GUIDE_LINKED], [60, 55, 41]);
 assert.deepEqual(AREA_NAMES, ['sign-in', 'reply', 'key', 'update', 'hearing', 'screen', 'diagnostics']);
 const lines = everyLine({ who: 'ChatGPT' });
 assert.equal(new Set(lines.map((l) => l.code)).size, lines.length, 'each cause has its own code');
-for (const l of lines) assert.match(l.code, /^E[1-7][0-9A-F]$/);
+for (const l of lines) assert.match(l.code, /^E[1-7][0-9A-Z]$/);
 
 // ---- a cause Roamies doesn't know: the area's code in the line, and Copy details offered
 for (const area of AREA_NAMES) {
@@ -198,4 +198,13 @@ assert.match(detailsText(undefined), /^Roamies error \? \(\?\)/, 'nothing to rep
   assert.match(explain('update', new Error('GitHub answered 403')).text, /limiting update checks/);
 }
 
+// #240: a model that keeps calling a tool wrongly was the unknown E20; it points to the Model page.
+{
+  const bad = Object.assign(new Error('The model repeatedly issued invalid arguments for tool `act_in_app`. This is usually an upstream model/tool-calling bug. Your conversation is preserved; send another message or switch models to continue.'), { name: 'GGAIError' });
+  const p = explain('reply', bad);
+  assert.deepEqual([p.code, p.known, p.where], ['E2G', true, 'model']);
+  assert.equal(explain('reply', new Error('The model repeatedly issued invalid arguments for tool `check_quota`.')).code, 'E2G', 'a tool name never makes it another cause');
+}
+
 console.log('errors tests: passed');
+

@@ -142,6 +142,14 @@ func legacySpeechLocale() -> Locale? {
 // Compares locale ids loosely: "ar-SA", "ar_sa" and "AR-sa" are the same.
 func speechKey(_ id: String) -> String { id.replacingOccurrences(of: "-", with: "_").lowercased() }
 
+// The speech models to try, in order: each language once, and English last for the automatic choice, so a language
+// Apple lists but won't install (Danish, #227) falls through to one it will instead of failing every take.
+func speechFallbacks(_ ids: [String], automatic: Bool) -> [String] {
+    var seen = Set<String>(), out: [String] = []
+    for id in ids + (automatic || ids.isEmpty ? ["en_US"] : []) where seen.insert(speechKey(id)).inserted { out.append(id) }
+    return out
+}
+
 // The older recogniser's locale for an explicit speech language such as "ar-SA": the same id, else the first
 // offered locale in that language (ar → ar_SA or whichever Apple lists first). nil when none is offered.
 func legacyLocale(for id: String) -> Locale? {
@@ -162,23 +170,29 @@ final class AnalyzerRecognizer: Recognizer {
         let cacheKey = given?.identifier ?? ""
         if let p = prepared[cacheKey] { return p }
         let t = Task { () throws -> (Locale, AVAudioFormat?) in
-            var locale: Locale?
-            if let given {
-                locale = await SpeechTranscriber.supportedLocale(equivalentTo: given)
-            } else {
-                for want in speechLocaleCandidates() where locale == nil {
-                    locale = await SpeechTranscriber.supportedLocale(equivalentTo: want)
+            var found: [String] = []
+            for want in given.map({ [$0] }) ?? speechLocaleCandidates() {
+                if let l = await SpeechTranscriber.supportedLocale(equivalentTo: want) { found.append(l.identifier) }
+            }
+            var lastError: Error?
+            for id in speechFallbacks(found, automatic: given == nil) {
+                let resolved = Locale(identifier: id)
+                let probe = SpeechTranscriber(locale: resolved, preset: .progressiveTranscription)
+                do {
+                    if let req = try await AssetInventory.assetInstallationRequest(supporting: [probe]) {
+                        log("downloading speech model for \(resolved.identifier)")
+                        try await req.downloadAndInstall()
+                    }
+                } catch {
+                    log("speech model for \(resolved.identifier) unavailable: \(error.localizedDescription)")
+                    lastError = error
+                    continue
                 }
+                let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [probe])
+                log("speech analyzer ready: \(resolved.identifier) \(format.map { "\($0.sampleRate)Hz" } ?? "native")")
+                return (resolved, format)
             }
-            let resolved = locale ?? Locale(identifier: "en-US")
-            let probe = SpeechTranscriber(locale: resolved, preset: .progressiveTranscription)
-            if let req = try await AssetInventory.assetInstallationRequest(supporting: [probe]) {
-                log("downloading speech model for \(resolved.identifier)")
-                try await req.downloadAndInstall()
-            }
-            let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [probe])
-            log("speech analyzer ready: \(resolved.identifier) \(format.map { "\($0.sampleRate)Hz" } ?? "native")")
-            return (resolved, format)
+            throw lastError ?? CancellationError()
         }
         prepared[cacheKey] = t
         return t
@@ -1376,6 +1390,23 @@ if args.contains("--test-snap") {
     exit(bad == 0 ? 0 : 1)
 }
 // --test-chord checks when the talk chord counts as part of a shortcut, with made-up key states; exits 1 on a failure.
+// --test-locales checks the order speech models are tried in; exits 1 on a failure.
+if args.contains("--test-locales") {
+    var bad = 0
+    func check(_ ids: [String], _ automatic: Bool, _ want: [String]) {
+        let got = speechFallbacks(ids, automatic: automatic)
+        print("\(got == want ? "ok" : "FAIL") \(ids) automatic=\(automatic) -> \(got)")
+        if got != want { bad += 1 }
+    }
+    // Regression (#227): the Mac's first language had no installable model, and nothing else was tried.
+    check(["da_DK"], true, ["da_DK", "en_US"])
+    check(["da_DK", "da_DK", "de_DE"], true, ["da_DK", "de_DE", "en_US"])
+    check(["en-US", "da_DK"], true, ["en-US", "da_DK"])
+    check([], true, ["en_US"])
+    check(["ar_SA"], false, ["ar_SA"])
+    check([], false, ["en_US"])
+    exit(bad == 0 ? 0 : 1)
+}
 if args.contains("--test-chord") {
     var bad = 0
     func check(_ name: String, _ ok: Bool) { print("\(ok ? "ok" : "FAIL") \(name)"); if !ok { bad += 1 } }

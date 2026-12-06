@@ -88,7 +88,14 @@ jobs:
           TAURI_BUNDLES: appimage,deb,rpm
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: ./build.sh release --target x86_64-unknown-linux-gnu --config "{\"version\":\"${TAG#v}\"}"
+        # Tauri's bundler downloads a few helper files while packing the AppImage, and now and then one arrives wrong (a
+        # hash mismatch) — that is the network, not the code, so a failed build is tried again, twice at most.
+        run: |
+          for attempt in 1 2 3; do
+            ./build.sh release --target x86_64-unknown-linux-gnu --config "{\"version\":\"${TAG#v}\"}" && exit 0
+            echo "Build attempt $attempt failed"; sleep 20
+          done
+          exit 1
 
       # Each release keeps its number in its file names, and the newest is marked as the latest.
       - name: Publish the release

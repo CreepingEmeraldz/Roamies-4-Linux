@@ -1,1 +1,1 @@
-- Based on upstream Roamies 0.1.54: Keep Replies Up (replies stay on screen until you close them), agents and scheduled jobs can use your connections, and fixes for #199, #213, #214 and #215.
+- Based on upstream Roamies 0.1.59, up from 0.1.53: Keep Replies Up, agents and scheduled jobs can use your connections, web search answers from fast engines first, read-only tools run in parallel on Claude Code, and a model that keeps calling a tool wrongly now points you to the Model page.

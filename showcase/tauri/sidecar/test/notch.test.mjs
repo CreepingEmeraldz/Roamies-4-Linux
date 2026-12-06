@@ -81,6 +81,13 @@ R.notch.close(); flush();
 R.notch.prompt('Run npm test?', ['Allow', "Don't allow"], noop);
 flush();
 assert.equal(sr.textContent, 'Run npm test?');
+// The keys that answer it sit in the buttons as keycaps (a lone "Y or N" floated at the card's far edge).
+{
+  const bs = capsule.querySelector('.nc-choices').children;
+  assert.deepEqual(bs.map((b) => b.textContent), ['Allow', "Don't allow"], 'just the buttons, no separate key hint');
+  assert.deepEqual(bs.map((b) => b.children.map((k) => k.textContent)), [['Y'], ['N']]);
+  assert.ok(bs.every((b) => b.children[0].attrs['aria-hidden'] === 'true'), 'the keycap is not part of the button name');
+}
 assert.equal(R.notchHit(100, 20), true, 'Allow buttons take clicks');
 assert.equal(R.notchHit(900, 20), false, 'outside it, never');
 assert.equal(R.notchTakes(), true, 'Linux gets its box as a click area while it has buttons');
@@ -143,26 +150,31 @@ R.notch.close(); flush(); frames();
   assert.equal(choices.hidden, true, 'answered, they go');
   assert.match(capsule.querySelector('.nc-text').children.map((c) => c.textContent).join('\n'), /More words\./, 'the words that came meanwhile show after');
 }
-// Rating a reply: Good / Wrong under a rated reply only, never during an Allow question, and gone with a new turn.
+// Rating a reply: Was this right? Yes / No under a rated reply only, never during an Allow question, and gone with a
+// new turn. Either answer is acknowledged where the buttons were.
 R.notch.close(); flush(); frames();
 {
   const rate = capsule.querySelector('.nc-rate'), choices = capsule.querySelector('.nc-choices');
   const said = [];
   R.notch.think(); R.notch.text('Exported 3 frames.'); R.notch.done({ rate: (good) => said.push(good) });
-  assert.equal(rate.hidden, false, 'a rated reply shows Good and Wrong');
-  assert.deepEqual(rate.children.map((b) => b.textContent), ['Good', 'Wrong']);
+  assert.equal(rate.hidden, false, 'a rated reply shows Yes and No');
+  assert.deepEqual(rate.children.map((b) => b.textContent), ['Was this right?', 'Yes', 'No']);
+  assert.deepEqual(rate.children.slice(1).map((b) => b.attrs['aria-label']), ['Yes, that was right', 'No, that was wrong']);
+  assert.equal(capsule.querySelector('.nc-label').textContent, 'Done', 'the status says it finished (the pill was left empty)');
   assert.notEqual(choices.hidden, false, 'not the Allow buttons');
   assert.equal(R.notchHit(100, 20), true, 'they take clicks');
-  rate.children[1].fire('click');
-  assert.deepEqual(said, [false], 'Wrong sends once');
-  assert.equal(rate.hidden, true, 'and the buttons go');
+  rate.children[2].fire('click');
+  assert.deepEqual(said, [false], 'No sends once');
+  assert.equal(rate.hidden, false, 'and is acknowledged');
+  assert.equal(rate.children.at(-1).className, 'nc-thanks');
+  assert.match(rate.children.at(-1).textContent, /^Noted/, 'No used to make the buttons vanish without a word');
   R.notch.begin();
   R.notch.text('Done.'); R.notch.done();
   assert.equal(rate.hidden, true, 'a reply that is not rated has none');
   R.notch.begin(); R.notch.text('Done again.'); R.notch.done({ rate: (good) => said.push(good) });
-  rate.children[0].fire('click');
-  assert.deepEqual(said, [false, true], 'Good sends');
-  assert.match(rate.children.map((c) => c.textContent).join(''), /Thanks/, 'and says thanks');
+  rate.children.find((c) => c.textContent === 'Yes').fire('click');
+  assert.deepEqual(said, [false, true], 'Yes sends');
+  assert.match(rate.children.at(-1).textContent, /^Thanks/, 'and says thanks');
   R.notch.begin(); R.notch.text('More.'); R.notch.done({ rate: noop });
   R.notch.think();
   assert.equal(rate.hidden, true, 'a new turn clears them');

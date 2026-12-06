@@ -20,6 +20,9 @@ const STDERR_TAIL_CHARS = 4_000;
 const SYNTHETIC_MODEL = '<synthetic>';
 const SPARE_IDLE_MS = 5 * 60_000; // a warm process unused this long is let go (it holds ~250 MB)
 
+// Claude Code runs our tools side by side only when they're marked read-only; the rest wait for each other.
+export const READ_ONLY_TOOLS = new Set(['web_search', 'web_fetch', 'read_file', 'list_files', 'search_files', 'take_screenshot', 'read_window', 'list_windows', 'desktop_snapshot', 'see_photo', 'about_roamies', 'list_commitments', 'list_jobs', 'use_skill']);
+
 export const stripToolPrefix = (name) => (name.startsWith(TOOL_PREFIX) ? name.slice(TOOL_PREFIX.length) : name);
 export const effortForThinking = (level) => (!level ? undefined : level === 'ultra' ? 'max' : level);
 
@@ -282,7 +285,7 @@ export function createToolBridge({ tools, signal, maxToolResultChars, onEvent })
         if (method === 'tools/list') {
           const list = [];
           for (const tool of tools) {
-            try { list.push({ name: tool.name, description: tool.description, inputSchema: resolveToolSchema(tool), _meta: { 'anthropic/alwaysLoad': true } }); } catch {} // unconvertible schema: left out
+            try { list.push({ name: tool.name, description: tool.description, inputSchema: resolveToolSchema(tool), ...(READ_ONLY_TOOLS.has(tool.name) ? { annotations: { readOnlyHint: true } } : {}), _meta: { 'anthropic/alwaysLoad': true } }); } catch {} // unconvertible schema: left out
           }
           return reply(id, { result: { tools: list } });
         }

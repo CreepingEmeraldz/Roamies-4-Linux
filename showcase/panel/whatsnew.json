@@ -1,6 +1,51 @@
 {
   "updates": [
     {
+      "version": "0.1.59",
+      "date": "2026-12-06",
+      "items": [
+        { "kind": "improved", "title": "Much faster web searches", "text": "A search used to take me about 12 seconds. Now it's usually under one." },
+        { "kind": "improved", "title": "Several lookups at once", "text": "With Sign in with Claude, I now look things up side by side instead of one by one." }
+      ]
+    },
+    {
+      "version": "0.1.58",
+      "date": "2026-12-05",
+      "items": [
+        { "kind": "fixed", "title": "Fewer E20s on Nemotron", "text": "Messy app steps from some models caused E20. I read them now. Thanks FunisWokodeneer!" },
+        { "kind": "improved", "title": "A clearer error for shaky models", "text": "When a model keeps using my tools wrong, I say so and point you to another model." }
+      ]
+    },
+    {
+      "version": "0.1.57",
+      "date": "2026-12-05",
+      "items": [
+        { "kind": "new", "title": "Rate my replies anywhere", "text": "Was this right? now shows under my replies by the cursor too, not just in the capsule." },
+        { "kind": "improved", "title": "Tidier capsule and notch", "text": "Long statuses end in … instead of stretching me wide, and errors show in coral." },
+        { "kind": "improved", "title": "Clearer Allow buttons", "text": "Y and N now sit inside the Allow buttons, and the card has no empty gap under them." },
+        { "kind": "improved", "title": "A neater panel", "text": "Quit moved to the bottom of the sidebar, Remove buttons stay quiet, picks are clearer." },
+        { "kind": "improved", "title": "A tidier menu bar menu", "text": "Asking comes first, Stop only shows while I'm working, and updates read clearer." }
+      ]
+    },
+    {
+      "version": "0.1.56",
+      "date": "2026-12-04",
+      "items": [
+        { "kind": "new", "title": "Cheaper long replies", "text": "Under Speaking, long Fish replies can end in S2.1 Pro to cost less. Thanks Patuxent78!" },
+        { "kind": "fixed", "title": "Video stays on when you drag me", "text": "On Windows, moving me no longer blacks out video calls. Thanks FunisWokodeneer!" },
+        { "kind": "fixed", "title": "See all your reminders", "text": "Click +N more on the reminders list to see the rest. Thanks Dhairya-Purbia!" },
+        { "kind": "fixed", "title": "Nudges wait their turn", "text": "Focus nudges wait until I've finished talking. Thanks Dhairya-Purbia!" }
+      ]
+    },
+    {
+      "version": "0.1.55",
+      "date": "2026-12-03",
+      "items": [
+        { "kind": "fixed", "title": "Wake word works in more places", "text": "If your language has no speech model, I listen in English. Thanks Steffen-Svenningsen!" },
+        { "kind": "fixed", "title": "Stays in front on Windows", "text": "After sleep or a screen change, Show Roamies brings me to the front. Thanks JavierOIayo!" }
+      ]
+    },
+    {
       "version": "0.1.54",
       "date": "2026-12-01",
       "items": [

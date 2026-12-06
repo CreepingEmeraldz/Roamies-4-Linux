@@ -416,7 +416,12 @@
     // A yes/no question: its buttons sit in a row under it instead of the hint.
     const CHOICE_GAP = 8, CHOICE_TOP = 12;
     const choicesW = (bb) => bb.input.choices.labels.reduce((s, l, i) => s + G.chipW(l) + (i ? CHOICE_GAP : 0), 0);
-    const footH = (bb) => (bb.input?.choices ? CHOICE_TOP + G.CHIP_H + 4 : hintH(bb));
+    // Was this right? under a reply that did something (host.js), the same chips as a yes/no question; once
+    // answered, a short note in their place.
+    const RATE_Q = 'Was this right?', RATE_GAP = 14;
+    const rateW = (bb) => (bb.rate.said ? G.textW(bb.rate.said, HINT_F)
+      : G.textW(RATE_Q, HINT_F) + RATE_GAP + bb.rate.labels.reduce((s, l, i) => s + G.chipW(l) + (i ? CHOICE_GAP : 0), 0));
+    const footH = (bb) => (bb.input?.choices || bb.rate ? CHOICE_TOP + G.CHIP_H + 4 : hintH(bb));
 
     const make = (kind) => ({
       kind, text: '', lines: [{ start: 0, s: '' }], shown: 0, at: [], ended: false, age: 0, wait: 0,
@@ -455,6 +460,9 @@
         k.S('pop');
       }
       b.mood = opts.mood ?? null;
+      // tone 'error': a reply that's a failure gets the failed task tag's coral edge, so it doesn't read as an answer.
+      b.tone = opts.tone ?? null;
+      b.rate = null;
       // ghost (a reply in a live conversation, host.js): heard, not read, so its bubble isn't drawn. It's still there
       // underneath, so the mouth, the pacing and the voice keep in step with the words. Prompts and errors never are.
       b.ghost = b.kind === 'speech' && !!opts.ghost;
@@ -498,7 +506,7 @@
       for (const l of (bb.expanded ? bb.lines : shownLines)) cols = Math.max(cols, Math.min(l.s.length, maxCols));
       if (bb.lines.length > 1) cols = Math.max(cols, Math.min(maxCols, 18));
       const rows = clamp(bb.expanded ? bb.lines.length : shownLines.length, 1, maxRows);
-      return { cols, rows, maxRows, w: cols * colW(t) + dotsDx(bb), h: rows * CH * t };
+      return { cols, rows, maxRows, w: Math.max(cols * colW(t) + dotsDx(bb), bb.rate ? rateW(bb) : 0), h: rows * CH * t + (bb.rate ? footH(bb) : 0) };
     };
 
     const step = (bb, dt, env) => {
@@ -651,7 +659,7 @@
         });
       }
       const tail = speechTail > 0.05 ? { side, at: across ? tip[0] : tip[1], to: tip, w: 14 * speechTail } : null;
-      G.chrome(ctx, f.x, f.y, f.w, f.h, { tail });
+      G.chrome(ctx, f.x, f.y, f.w, f.h, { tail, ...(bb.tone === 'error' ? { edge: G.CORAL } : {}) });
       // A light running along the top edge while words arrive or it waits for typing.
       const streaming = bb.kind !== 'thought' && (bb.shown < bb.text.length || (bb.input?.focused && !bb.input.processing && !bb.closing));
       if (streaming && f.w > 40) {
@@ -686,18 +694,23 @@
         ctx.restore();
       }
       if (hintH(bb) && bb.pop.x > 0.6) G.typed(ctx, HINT, f.x + padX(bb), f.y + f.h - padY(bb) - HINT_H / 2 + 2, HINT_F, G.DIM);
-      const ch = bb.input?.choices;
+      const ch = bb.input?.choices ?? bb.rate;
       if (ch) {
         ch.rects = [];
         if (bb.pop.x > 0.6 && !bb.closing) {
           let x = f.x + padX(bb);
-          const y = f.y + f.h - padY(bb) - G.CHIP_H - 4;
-          ch.labels.forEach((l, i) => {
-            const w = G.chipW(l);
-            G.chip(ctx, x, y, w, G.CHIP_H, l, { filled: i === 0, hover: ch.hover === i, focus: ch.sel === i, down: ch.down === i });
-            ch.rects.push([x, y, w, G.CHIP_H]);
-            x += w + CHOICE_GAP;
-          });
+          const y = f.y + f.h - padY(bb) - G.CHIP_H - 4, mid = y + G.CHIP_H / 2 + 2;
+          if (ch.said) G.typed(ctx, ch.said, x, mid, HINT_F, G.DIM);
+          else {
+            // Rating: the question on the left, its chips on the right, neither one filled (no answer is pushed).
+            if (ch === bb.rate) { G.typed(ctx, RATE_Q, x, mid, HINT_F, G.DIM); x = f.x + f.w - padX(bb) - (rateW(bb) - G.textW(RATE_Q, HINT_F) - RATE_GAP); }
+            ch.labels.forEach((l, i) => {
+              const w = G.chipW(l);
+              G.chip(ctx, x, y, w, G.CHIP_H, l, { filled: i === 0 && ch !== bb.rate, hover: ch.hover === i, focus: ch.sel === i, down: ch.down === i });
+              ch.rects.push([x, y, w, G.CHIP_H]);
+              x += w + CHOICE_GAP;
+            });
+          }
         }
       }
       // Long text: a thin scrollbar, and a little chevron while there's more below.
@@ -817,8 +830,9 @@
     // label is the verb ("running"), detail the thing ("npm test"); a label alone shows bright.
     const tagWords = (st) => {
       if (st.words) return st.words;
-      const verb = st.detail ? String(st.label ?? '') : '', room = TAG_MAX - 50 - (verb ? G.textW(verb, TAG_VERB) + 7 : 0);
-      let thing = String(st.detail || st.label || '');
+      const up = (s) => s.charAt(0).toUpperCase() + s.slice(1); // sentence case, like the capsule's status
+      const verb = st.detail ? up(String(st.label ?? '')) : '', room = TAG_MAX - 50 - (verb ? G.textW(verb, TAG_VERB) + 7 : 0);
+      let thing = st.detail ? String(st.detail) : up(String(st.label || ''));
       if (G.textW(thing, TAG_THING) > room) { while (thing.length > 1 && G.textW(`${thing}…`, TAG_THING) > room) thing = thing.slice(0, -1); thing = `${thing.trimEnd()}…`; }
       return (st.words = { verb, thing });
     };
@@ -897,6 +911,14 @@
 
     const api = {
       say: (text, opts) => { ensureShown(); return open('speech', text, opts); },
+      // Under the reply on show: Was this right? Yes / No. onRate(good) once. False when there's no reply bubble to
+      // put it under (a live conversation's unseen reply, one already folding away).
+      rate: (onRate) => {
+        if (!b || b.kind !== 'speech' || b.closing || b.ghost || b.input || !b.text) return false;
+        b.rate = { labels: ['Yes', 'No'], hover: -1, sel: -1, down: -1, rects: [], said: '', onRate };
+        b.dwell = 0;
+        return true;
+      },
       think: (text, opts = {}) => {
         ensureShown();
         const h = open('thought', text, { ...opts, stream: true });
@@ -1138,6 +1160,11 @@
           if (i >= 0) { ch.down = i; ch.onChoose?.(i); } else b.input.onPress?.();
           return;
         }
+        const rt = b.rate;
+        if (rt && !rt.said) {
+          const i = rt.rects.findIndex((r) => x >= r[0] && x <= r[0] + r[2] && y >= r[1] - 2 && y <= r[1] + r[3] + 3);
+          if (i >= 0) { rt.said = i ? 'Noted. Tell me what to fix.' : 'Thanks, noted.'; rt.rects = []; b.dwell = 0; k.S('tick'); rt.onRate?.(i === 0); return; }
+        }
         if (b.input) { b.input.onPress?.(); return; }
         if (b.overflow || b.expanded) { b.auto = false; b.expanded = !b.expanded; b.follow = false; b.dwell = 0; k.S('expand'); if (!b.expanded) b.scrollTarget = 0; }
         else close(b);
@@ -1319,7 +1346,7 @@
         }
         if (b) {
           b.hover = env.mouse.active && hitBubble(b, env.mouse.x, env.mouse.y);
-          const ch = b.input?.choices;
+          const ch = b.input?.choices ?? (b.rate && !b.rate.said ? b.rate : null);
           if (ch) ch.hover = b.hover ? ch.rects.findIndex((r) => env.mouse.x >= r[0] && env.mouse.x <= r[0] + r[2] && env.mouse.y >= r[1] - 2 && env.mouse.y <= r[1] + r[3] + 3) : -1;
           step(b, dt, env);
           if (b?.input?.listen && !tool) { face.lookX = R.damp(face.lookX, 0.25, 6, dt); face.lookY = R.damp(face.lookY, 0.05, 6, dt); }

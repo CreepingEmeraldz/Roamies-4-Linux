@@ -39,6 +39,8 @@ const AREAS = {
     unknown: () => 'Something went wrong (E20). Ask me again.',
     known: [
       ['E21', /Claude Code is updating/i, () => 'Claude Code is updating. Ask me again in a minute.'],
+      // gg-agent gives up when a model keeps calling a tool in a shape it can't read (#240). Early: the tool's name could look like another cause.
+      ['E2G', /repeatedly issued invalid arguments/i, () => 'This model kept using my tools wrong. Pick another one.', false, 'model'],
       ['E22', /not logged in|NotLoggedIn|\b401\b|unauthori[sz]ed|invalid_grant|token refresh failed|authentication_error|(?:invalid|incorrect).{0,6}api.?key/i, (c) => `My ${c.who} login stopped working. Sign in again.`, false, 'model'],
       // A rate limit that quotes its numbers (Groq, OpenAI: "... tokens per minute (TPM): Limit 7000, Requested 14362"). Before the
       // credit line: these messages often end with an upgrade link that says "billing".
