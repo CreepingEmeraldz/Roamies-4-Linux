@@ -1,6 +1,6 @@
 [package]
 name = "roamies"
-version = "0.1.59"
+version = "0.1.60"
 edition = "2021"
 # src/bin holds the Linux overlay host too; the Tauri CLI needs to know which binary is the app.
 default-run = "roamies"
@@ -15,8 +15,8 @@ tauri-build = { version = "=2.7.6", features = [] }
 [dependencies]
 base64 = "0.22"
 tauri = { version = "=2.12.7", features = ["tray-icon", "macos-private-api"] }
-serde_json = "=1.0.154"
-global-hotkey = "=0.10.0"
+serde_json = "=1.0.157"
+global-hotkey = "=0.11.0"
 tauri-plugin-single-instance = "=2.5.5"
 tauri-plugin-updater = "=2.14.1"
 
