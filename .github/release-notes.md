@@ -1,1 +1,1 @@
-- Based on upstream Roamies 0.1.59, up from 0.1.53: Keep Replies Up, agents and scheduled jobs can use your connections, web search answers from fast engines first, read-only tools run in parallel on Claude Code, and a model that keeps calling a tool wrongly now points you to the Model page.
+- Based on upstream Roamies 0.1.60: quizzes can have up to 20 questions and retry only the ones you missed, real Keynote presentations are no longer blocked, and the hotkey library is updated.
