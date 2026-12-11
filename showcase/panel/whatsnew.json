@@ -1,6 +1,13 @@
 {
   "updates": [
     {
+      "version": "0.1.60",
+      "date": "2026-12-11",
+      "items": [
+        { "kind": "improved", "title": "Longer quizzes", "text": "A quiz can now have up to 20 questions, and you can retry just the ones you missed." }
+      ]
+    },
+    {
       "version": "0.1.59",
       "date": "2026-12-06",
       "items": [
