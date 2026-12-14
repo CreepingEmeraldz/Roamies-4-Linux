@@ -1,6 +1,43 @@
 {
   "updates": [
     {
+      "version": "0.1.63",
+      "date": "2026-12-13",
+      "items": [
+        { "kind": "fixed", "title": "Switch models from the top", "text": "Click my model name to pick a model from any connected account without leaving the page." },
+        { "kind": "fixed", "title": "Claude sign in", "text": "I open the full Claude sign in link so the browser no longer says it's invalid." },
+        { "kind": "improved", "title": "Errors in plain words", "text": "I tell you when your login expires instead of showing an error code." },
+        { "kind": "fixed", "title": "A steady header", "text": "My controls stay put while you sign in or I check for updates." },
+        { "kind": "fixed", "title": "Messages stay out of the way", "text": "My notices no longer push settings up or down." },
+        { "kind": "fixed", "title": "Neater account controls", "text": "I lined up the buttons for signing in, signing out and adding keys." },
+        { "kind": "fixed", "title": "No scrolling in the sidebar", "text": "I fit all the pages and Quit into the sidebar, even in shorter windows." },
+        { "kind": "fixed", "title": "Hearts in full view", "text": "My hearts and lightning bolts no longer get cut off in the header or Appearance." }
+      ]
+    },
+    {
+      "version": "0.1.62",
+      "date": "2026-12-13",
+      "items": [
+        { "kind": "improved", "title": "Lighter chats", "text": "I send less with each question so long chats use fewer tokens." },
+        { "kind": "improved", "title": "Less work when hidden", "text": "I use less of your computer's power when I'm off screen." },
+        { "kind": "fixed", "title": "The capsule waits for me", "text": "My reply stays up while I speak, even when I pause between words." },
+        { "kind": "fixed", "title": "Esc keeps the capsule closed", "text": "When you press Esc, I stop talking and late words no longer pop the capsule back open." }
+      ]
+    },
+    {
+      "version": "0.1.61",
+      "date": "2026-12-13",
+      "items": [
+        { "kind": "new", "title": "Ask from Home", "text": "You can type a question right in my panel. I keep your draft if you switch pages." },
+        { "kind": "improved", "title": "More room in my panel", "text": "I made the panel bigger. Click the model name at the top to switch models." },
+        { "kind": "improved", "title": "Sharper faces", "text": "I redrew my faces so they stay sharp even when you make me bigger." },
+        { "kind": "improved", "title": "Cards leave more room", "text": "I fit cards beside your work and save full screen for when you ask for it." },
+        { "kind": "improved", "title": "Less motion", "text": "I keep more of my drawings still when you turn on reduced motion." },
+        { "kind": "improved", "title": "Newer models", "text": "I switch retired Astra, Gemini and Qwen picks to their replacements when available." },
+        { "kind": "fixed", "title": "Asking for Fast", "text": "When you ask for Astra Fast by name, I no longer pick regular Astra instead." }
+      ]
+    },
+    {
       "version": "0.1.60",
       "date": "2026-12-11",
       "items": [
@@ -482,28 +519,6 @@
       "date": "2026-11-08",
       "items": [
         { "kind": "fixed", "title": "Drawings clear on new pages", "text": "Drawings stuck around when a page was slow to read. They clear properly now." }
-      ]
-    },
-    {
-      "version": "0.1.23",
-      "date": "2026-11-08",
-      "items": [
-        { "kind": "fixed", "title": "Drawings follow the screen", "text": "When the page changes under a drawing, Roamies wipes it, in any app." }
-      ]
-    },
-    {
-      "version": "0.1.22",
-      "date": "2026-11-08",
-      "items": [
-        { "kind": "improved", "title": "Replies start sooner", "text": "I cut the wait before Roamies starts talking, and gave each voice more variety." },
-        { "kind": "improved", "title": "Photo cards fit", "text": "Photo cards now size themselves to the picture." }
-      ]
-    },
-    {
-      "version": "0.1.22",
-      "date": "2026-11-08",
-      "items": [
-        { "kind": "fixed", "title": "Stop really stops", "text": "After you hit Stop, leftover tool labels no longer hang around." }
       ]
     }
   ]

@@ -1,1 +1,1 @@
-- Based on upstream Roamies 0.1.60: quizzes can have up to 20 questions and retry only the ones you missed, real Keynote presentations are no longer blocked, and the hotkey library is updated.
+- Based on upstream Roamies 0.1.63: sign in with Claude, model switching, lighter chats, lower idle use, panel questions, sharper drawings and model upgrades, plus fixes for the voice reading out a model's thinking, the capsule and the Sidekick overlapping, and window control saying "Done." when nothing happened.

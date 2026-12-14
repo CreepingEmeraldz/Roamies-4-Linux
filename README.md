@@ -143,7 +143,7 @@ Windows and Linux uses [NVIDIA Parakeet TDT 0.6B v3](https://huggingface.co/nvid
    [Linux (beta)](#linux-beta) for what works and how to set up shortcuts.
    **Also install tesseract** (`sudo apt install tesseract-ocr`, or your distro's `tesseract-ocr` / `tesseract` package): Roamies uses it to find the exact words and buttons it points at. Without it, drawings still work but can land off target.
 
-   **Development:** With Rust, Node.js 22+, the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) and, on macOS, the Xcode Command Line Tools installed:
+   **Development:** With Rust, Node.js 24+, the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) and, on macOS, the Xcode Command Line Tools installed:
 
    ```bash
    git clone https://github.com/KenKaiii/Roamies.git
@@ -300,6 +300,7 @@ sidecar. Want to build your own? Install just what you need.
 - [**@kenkaiiii/gg-ai**](https://github.com/KenKaiii/gg-framework/blob/main/packages/gg-ai/README.md): Connect to AI providers and stream responses.
 - [**@kenkaiiii/gg-agent**](https://github.com/KenKaiii/gg-framework/blob/main/packages/gg-agent/README.md): Build agents that use your tools and work through tasks.
 - [**@kenkaiiii/gg-core**](https://github.com/KenKaiii/gg-framework/blob/main/packages/gg-core/README.md): Model selection, authentication, and local model discovery.
+- [**@kenkaiiii/gg-engine**](https://github.com/KenKaiii/gg-framework/tree/main/packages/gg-engine): Web search, page reading and MCP connections.
 
 For your own agent, start here:
 

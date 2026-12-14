@@ -625,11 +625,15 @@
     canvas.addEventListener('pointerup', release);
     canvas.addEventListener('pointercancel', () => { if (down) down.o.c.mover.dragging = false; down = null; });
 
-    let last = performance.now(), skip = false, blank = false, nap = 0, lastSig = '', settle = 0, forced = 0;
-    // Linux: after 15 s with nothing happening (no message from the app, no pointer movement, no drag) the loop ticks once
-    // a second instead of every frame: a resting Roamie costs next to nothing. Any message from the app wakes it at once.
-    R.lastActive = performance.now();
-    R.wake = () => { R.wakes = (R.wakes || 0) + 1; R.lastActive = performance.now(); if (nap) { clearTimeout(nap); nap = 0; requestAnimationFrame(frame); } };
+    let last = performance.now(), skip = false, blank = false, nap = 0, lastSig = '';
+    const goneNow = () => list.length > 0 && list.every(({ c }) => c.gone && !c.mover.dragging);
+    const resume = () => { nap = 0; requestAnimationFrame(frame); };
+    R.wake = () => { if (nap) { clearTimeout(nap); resume(); } };
+    // Keep the old poll cadence for local appearances and cursor changes, without waking the display.
+    const poll = () => {
+      if (goneNow() && pointer.last < last - 100 && list.every(({ c }) => c.agent?.idle)) nap = setTimeout(poll, 100);
+      else resume();
+    };
     const replay = (now, dt) => {
       if (!trail.length) return;
       const at = now - LAG;
@@ -651,13 +655,8 @@
       pointer.x = x; pointer.y = y;
     };
     const frame = (now) => {
-      // Everyone gone: nothing to draw, so the canvas is cleared once and only the bookkeeping (timers,
-      // closing bubbles) ticks, ten times a second, off the display clock. A host message wakes it at once.
-      const gone = list.length > 0 && list.every((o) => o.c.gone && !o.c.mover.dragging);
-      if (gone && blank && now - last < 100) { nap = setTimeout(() => { nap = 0; requestAnimationFrame(frame); }, 100 - (now - last)); return; }
-      if (window.ROAMIE_LINUX && !gone && now - Math.max(R.lastActive, pointer.last || 0) > 15000 && !list.some((o) => o.c.mover.dragging || o.c.mover.drive) && now - last < 1000) {
-        nap = setTimeout(() => { nap = 0; requestAnimationFrame(frame); }, 1000 - (now - last)); return;
-      }
+      const gone = goneNow();
+      if (gone && blank && now - last < 100) { nap = setTimeout(poll, 100 - (now - last)); return; }
       // On a 120 Hz screen only a moving cursor being followed (or a drag) needs every frame; the rest runs at 60.
       const fast = list.some((o) => o.c.mover.dragging || (o.c.mover.drive && now - pointer.last < 150));
       // Linux: 30 a second unless dragged or following the cursor. The update and the repaint are what the idle CPU goes on,
@@ -686,7 +685,7 @@
         }
         c.update(dt, env);
       }
-      if (gone) { nap = setTimeout(() => { nap = 0; requestAnimationFrame(frame); }, 100); return; }
+      if (gone) { nap = setTimeout(poll, 100); return; }
       const order = [...list].sort((a, b) => a.c.mover.y - b.c.mover.y);
       let U = null, sig = '';
       for (const o of order) {
@@ -718,7 +717,7 @@
         }
       }
       // Nothing on screen (drawn natively, or off it): just the bookkeeping, 30 times a second, off the display clock.
-      if (!shown && !list.some((o) => o.c.mover.dragging)) { nap = setTimeout(() => { nap = 0; requestAnimationFrame(frame); }, 33); return; }
+      if (!shown && !list.some((o) => o.c.mover.dragging)) { nap = setTimeout(resume, 33); return; }
       requestAnimationFrame(frame);
     };
     requestAnimationFrame(frame);

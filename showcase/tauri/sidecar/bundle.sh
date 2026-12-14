@@ -15,13 +15,13 @@ rm -rf dist && mkdir -p dist/node_modules
 # external and are copied below. linkedom is also bundled, because web_search imports it directly.
 WEB_EXT=(--external:@mozilla/readability --external:turndown --external:turndown-plugin-gfm --external:unpdf)
 # ROAMIES_BUILD: this fork's build number (0.1.46-linux.3), set by its release workflow; empty for any other build.
-"$ES" sidekick.mjs --bundle --platform=node --format=esm --target=node22 --outfile=dist/sidekick.mjs \
+"$ES" sidekick.mjs --bundle --platform=node --format=esm --target=node24 --outfile=dist/sidekick.mjs \
   --define:__ROAMIES_BUILD__="\"${ROAMIES_BUILD:-}\"" \
   --external:@huggingface/transformers --external:ogg-opus-decoder "${WEB_EXT[@]}" \
   --banner:js="import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" \
   --log-level=warning
 # Each background agent runs in its own process (agents.mjs forks it from the same folder).
-"$ES" agentrun.mjs --bundle --platform=node --format=esm --target=node22 --outfile=dist/agentrun.mjs \
+"$ES" agentrun.mjs --bundle --platform=node --format=esm --target=node24 --outfile=dist/agentrun.mjs \
   --external:@huggingface/transformers --external:ogg-opus-decoder "${WEB_EXT[@]}" \
   --banner:js="import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" \
   --log-level=warning

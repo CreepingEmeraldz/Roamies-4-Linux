@@ -3048,7 +3048,7 @@ dependencies = [
 
 [[package]]
 name = "roamies"
-version = "0.1.60"
+version = "0.1.63"
 dependencies = [
  "base64 0.22.1",
  "global-hotkey",
