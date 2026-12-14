@@ -1,1 +1,1 @@
-- Fixes the Roamie not appearing at all in 0.1.63-linux.1 (only the chat showed): a merge left out two variables the drawing loop needs.
+- Fixes 0.1.63-linux.1, where the Roamie didn't appear and the settings pages were empty: a merge left out two variables the drawing loop needs and left a call to something upstream removed.
