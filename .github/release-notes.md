@@ -1,1 +1,1 @@
-- Based on upstream Roamies 0.1.63: sign in with Claude, model switching, lighter chats, lower idle use, panel questions, sharper drawings and model upgrades, plus fixes for the voice reading out a model's thinking, the capsule and the Sidekick overlapping, and window control saying "Done." when nothing happened.
+- Fixes the Roamie not appearing at all in 0.1.63-linux.1 (only the chat showed): a merge left out two variables the drawing loop needs.

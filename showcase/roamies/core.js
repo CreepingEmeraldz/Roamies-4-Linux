@@ -625,7 +625,7 @@
     canvas.addEventListener('pointerup', release);
     canvas.addEventListener('pointercancel', () => { if (down) down.o.c.mover.dragging = false; down = null; });
 
-    let last = performance.now(), skip = false, blank = false, nap = 0, lastSig = '';
+    let last = performance.now(), skip = false, blank = false, nap = 0, lastSig = '', settle = 0, forced = 0;
     const goneNow = () => list.length > 0 && list.every(({ c }) => c.gone && !c.mover.dragging);
     const resume = () => { nap = 0; requestAnimationFrame(frame); };
     R.wake = () => { if (nap) { clearTimeout(nap); resume(); } };
