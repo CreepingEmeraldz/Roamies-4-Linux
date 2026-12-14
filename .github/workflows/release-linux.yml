@@ -42,6 +42,16 @@ jobs:
         working-directory: showcase/tauri/sidecar
         run: npm test
 
+      # A name used but never defined (what a bad merge leaves behind) and the real panel and overlay pages loaded in a
+      # headless browser: a script error, an empty settings page or a Roamie that draws nothing stops the release.
+      - name: Lint (undefined names)
+        working-directory: .github/lint
+        run: npm ci && ./lint.sh
+
+      - name: Smoke test (panel and overlay)
+        working-directory: .github/smoke
+        run: npm ci && npx playwright install --with-deps chromium && node smoke.cjs
+
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: x86_64-unknown-linux-gnu

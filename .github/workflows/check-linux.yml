@@ -1,0 +1,45 @@
+# Quick checks on every push to the Linux branch (and by hand): the sidecar tests, the undefined-name lint and the
+# headless smoke test of the panel and overlay. No Rust build here; the release workflow does that.
+name: Check (Linux)
+
+on:
+  push:
+    branches: [linux]
+  pull_request:
+    branches: [linux]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            showcase/tauri/sidecar/package-lock.json
+            .github/lint/package-lock.json
+            .github/smoke/package-lock.json
+
+      - name: Test sidecar
+        working-directory: showcase/tauri/sidecar
+        run: npm ci && npm test
+
+      - name: Lint (undefined names)
+        working-directory: .github/lint
+        run: npm ci && ./lint.sh
+
+      - name: Smoke test (panel and overlay)
+        working-directory: .github/smoke
+        run: npm ci && npx playwright install --with-deps chromium && node smoke.cjs

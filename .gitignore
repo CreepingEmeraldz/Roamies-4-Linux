@@ -22,3 +22,8 @@ node_modules/
 *.tmp
 .vscode/
 .idea/
+
+# Check tools installed in CI or locally
+.github/lint/node_modules/
+.github/smoke/node_modules/
+.github/lint/work/
